@@ -1,0 +1,1537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flatline — 2D to 3D Converter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink-900:#0b2545;
+    --blueprint-800:#0f3a5c;
+    --blueprint-700:#164a72;
+    --blueprint-line:#3f7699;
+    --paper:#edf1f5;
+    --paper-dim:#dbe3ea;
+    --cyan:#7fd8e8;
+    --amber:#f2a541;
+    --amber-dim:#c9852f;
+    --text-on-paper:#0b2545;
+    --text-dim:#4d6479;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    font-family:'IBM Plex Sans', sans-serif;
+    background:var(--blueprint-800);
+    color:var(--paper);
+    overflow:hidden;
+  }
+  ::selection{background:var(--amber); color:var(--ink-900);}
+
+  a{color:var(--cyan);}
+
+  /* ---------- layout ---------- */
+  .app{
+    display:grid;
+    grid-template-columns:340px 1fr;
+    grid-template-rows:56px 1fr;
+    grid-template-areas:
+      "header header"
+      "rail   stage";
+    height:100vh;
+    width:100vw;
+  }
+  header{
+    grid-area:header;
+    display:flex;
+    align-items:center;
+    gap:12px;
+    padding:0 18px;
+    background:var(--ink-900);
+    border-bottom:1px solid var(--blueprint-line);
+    z-index:5;
+  }
+  .rail{
+    grid-area:rail;
+    background:var(--paper);
+    color:var(--text-on-paper);
+    border-right:1px solid var(--blueprint-line);
+    overflow-y:auto;
+    padding:18px 18px 28px;
+  }
+  .stage{
+    grid-area:stage;
+    position:relative;
+    background:
+      radial-gradient(ellipse at 30% 20%, rgba(127,216,232,0.08), transparent 60%),
+      var(--blueprint-800);
+  }
+  #canvas-host{position:absolute; inset:0;}
+  #canvas-host canvas{display:block; width:100%; height:100%; cursor:grab;}
+  #canvas-host canvas:active{cursor:grabbing;}
+
+  /* ---------- header / logomark ---------- */
+  .logomark{width:30px; height:30px; flex:0 0 auto;}
+  .logomark rect{fill:none; stroke:var(--cyan); stroke-width:2.4;}
+  .logomark .front{
+    stroke-dasharray:96; stroke-dashoffset:96;
+    animation:draw 900ms ease-out forwards;
+  }
+  .logomark .back{
+    stroke:var(--amber);
+    opacity:0;
+    animation:fadein 500ms ease-out 700ms forwards;
+  }
+  .logomark .edge{
+    stroke:var(--amber); stroke-width:1.6; opacity:0;
+    animation:fadein 400ms ease-out 900ms forwards;
+  }
+  @keyframes draw{to{stroke-dashoffset:0;}}
+  @keyframes fadein{to{opacity:1;}}
+
+  .brand{display:flex; flex-direction:column; line-height:1.1;}
+  .brand .name{
+    font-family:'Space Grotesk', sans-serif;
+    font-weight:700;
+    font-size:16px;
+    letter-spacing:0.01em;
+    color:var(--paper);
+  }
+  .brand .tag{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:10.5px;
+    color:var(--cyan);
+    letter-spacing:0.06em;
+    text-transform:uppercase;
+  }
+  header .spacer{flex:1;}
+  header .deploy-note{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    color:var(--text-dim);
+    color:#9fb3c4;
+  }
+
+  /* ---------- rail ---------- */
+  .tabs{
+    display:flex;
+    gap:6px;
+    background:var(--paper-dim);
+    padding:4px;
+    border-radius:8px;
+    margin-bottom:20px;
+  }
+  .tab-btn{
+    flex:1;
+    border:none;
+    background:transparent;
+    padding:8px 6px;
+    font-family:'IBM Plex Sans', sans-serif;
+    font-weight:600;
+    font-size:12.5px;
+    color:var(--text-dim);
+    border-radius:6px;
+    cursor:pointer;
+    transition:background 120ms ease, color 120ms ease;
+  }
+  .tab-btn.active{background:var(--ink-900); color:var(--paper);}
+  .tab-btn:not(.active):hover{color:var(--ink-900);}
+
+  .panel{display:none;}
+  .panel.active{display:block;}
+
+  .eyebrow{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:10.5px;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    color:var(--blueprint-line);
+    margin:0 0 4px;
+  }
+  h2.step-title{
+    font-family:'Space Grotesk', sans-serif;
+    font-size:17px;
+    margin:0 0 6px;
+  }
+  .help{
+    font-size:12.5px;
+    color:var(--text-dim);
+    line-height:1.5;
+    margin:0 0 16px;
+  }
+
+  label.field{display:block; margin-bottom:14px;}
+  label.field .lbl{
+    display:block;
+    font-size:12px;
+    font-weight:600;
+    margin-bottom:6px;
+    color:var(--ink-900);
+  }
+  textarea, input[type="text"], input[type="number"]{
+    width:100%;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12.5px;
+    padding:9px 10px;
+    border:1px solid var(--blueprint-line);
+    border-radius:6px;
+    background:#fff;
+    color:var(--ink-900);
+    resize:vertical;
+  }
+  textarea:focus, input:focus{outline:2px solid var(--amber); outline-offset:1px;}
+  textarea{min-height:84px; line-height:1.5;}
+
+  input[type="range"]{width:100%; accent-color:var(--ink-900);}
+  .range-row{display:flex; justify-content:space-between; align-items:baseline;}
+  .range-val{font-family:'IBM Plex Mono', monospace; font-size:11.5px; color:var(--blueprint-line);}
+
+  input[type="color"]{
+    width:44px; height:32px; border:1px solid var(--blueprint-line); border-radius:6px; padding:2px; background:#fff; cursor:pointer;
+  }
+  .color-row{display:flex; align-items:center; gap:10px;}
+  .color-row .hex{font-family:'IBM Plex Mono', monospace; font-size:12px; color:var(--text-dim);}
+
+  .file-drop{
+    border:1.5px dashed var(--blueprint-line);
+    border-radius:8px;
+    padding:18px 12px;
+    text-align:center;
+    font-size:12.5px;
+    color:var(--text-dim);
+    cursor:pointer;
+    margin-bottom:14px;
+    transition:border-color 120ms ease, background 120ms ease;
+  }
+  .file-drop:hover{border-color:var(--amber); background:#fff;}
+  .file-drop strong{color:var(--ink-900);}
+  .file-name{font-family:'IBM Plex Mono', monospace; font-size:11.5px; color:var(--amber-dim); margin-top:6px; word-break:break-all;}
+
+  .outline-candidates{
+    display:grid;
+    grid-template-columns:repeat(3, 1fr);
+    gap:8px;
+  }
+  .outline-empty{
+    grid-column:1 / -1;
+    text-align:center;
+    font-size:11.5px;
+    color:var(--text-dim);
+    padding:22px 12px;
+    border:1px dashed var(--blueprint-line);
+    border-radius:8px;
+  }
+  .candidate-btn{
+    display:flex; flex-direction:column; align-items:center; gap:4px;
+    background:#fff;
+    border:2px solid var(--blueprint-line);
+    border-radius:8px;
+    padding:5px;
+    cursor:pointer;
+    font-family:inherit;
+    transition:border-color 120ms ease, box-shadow 120ms ease;
+  }
+  .candidate-btn:hover{border-color:var(--amber);}
+  .candidate-btn.selected{border-color:var(--amber); box-shadow:0 0 0 2px rgba(242,165,65,0.35);}
+  .candidate-btn canvas{width:100%; height:auto; border-radius:4px; display:block; background:#f4f4f4;}
+  .candidate-label{font-size:9.5px; color:var(--text-dim); text-align:center; line-height:1.25;}
+  .candidate-btn.selected .candidate-label{color:var(--ink-900); font-weight:600;}
+  .candidate-btn.loading canvas{opacity:0.35;}
+  .outline-status{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    color:var(--blueprint-line);
+    margin:8px 0 0;
+  }
+
+  .checkbox-row{display:flex; align-items:center; gap:8px; margin-bottom:14px; font-size:12.5px;}
+  .checkbox-row input{accent-color:var(--ink-900);}
+
+  button.primary{
+    width:100%;
+    background:var(--ink-900);
+    color:var(--paper);
+    border:none;
+    padding:11px 14px;
+    font-family:'Space Grotesk', sans-serif;
+    font-weight:600;
+    font-size:13.5px;
+    border-radius:7px;
+    cursor:pointer;
+    transition:background 120ms ease, transform 80ms ease;
+  }
+  button.primary:hover{background:var(--blueprint-700);}
+  button.primary:active{transform:scale(0.99);}
+  button.primary:disabled{background:#a9b7c4; cursor:not-allowed;}
+
+  .divider{height:1px; background:var(--paper-dim); margin:20px 0;}
+
+  .error-msg{
+    font-size:12px;
+    color:#a3341f;
+    background:#fbe7e2;
+    border:1px solid #e7b9ad;
+    padding:8px 10px;
+    border-radius:6px;
+    margin-bottom:12px;
+    display:none;
+  }
+
+  /* ---------- stage overlays ---------- */
+  .stage-hint{
+    position:absolute;
+    left:16px; bottom:14px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    color:#bcd3e2;
+    background:rgba(11,37,69,0.55);
+    padding:6px 10px;
+    border-radius:5px;
+    border:1px solid rgba(127,216,232,0.25);
+    pointer-events:none;
+  }
+  .stage-toolbar{
+    position:absolute;
+    right:16px; top:16px;
+    display:flex;
+    gap:8px;
+    align-items:center;
+  }
+  .view-switcher{
+    position:absolute;
+    left:50%; top:16px;
+    transform:translateX(-50%);
+    display:flex;
+    gap:4px;
+    background:rgba(11,37,69,0.65);
+    border:1px solid rgba(127,216,232,0.3);
+    border-radius:8px;
+    padding:4px;
+  }
+  .view-btn{
+    background:transparent;
+    border:none;
+    color:#bcd3e2;
+    font-family:'IBM Plex Sans', sans-serif;
+    font-size:11.5px;
+    font-weight:500;
+    padding:6px 10px;
+    border-radius:5px;
+    cursor:pointer;
+    transition:background 120ms ease, color 120ms ease;
+  }
+  .view-btn:hover{color:var(--paper); background:rgba(127,216,232,0.15);}
+  .view-btn.active{background:var(--amber); color:var(--ink-900); font-weight:600;}
+  .view-btn.free{border-left:1px solid rgba(127,216,232,0.3); margin-left:2px; padding-left:12px;}
+  .icon-btn{
+    background:rgba(11,37,69,0.65);
+    border:1px solid rgba(127,216,232,0.3);
+    color:var(--paper);
+    font-family:'IBM Plex Sans', sans-serif;
+    font-size:11.5px;
+    font-weight:500;
+    padding:7px 11px;
+    border-radius:6px;
+    cursor:pointer;
+    display:flex; align-items:center; gap:6px;
+  }
+  .icon-btn:hover{border-color:var(--amber);}
+  .icon-btn input{accent-color:var(--amber);}
+  #loading-msg{
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    color:#bcd3e2; font-family:'IBM Plex Mono', monospace; font-size:12.5px;
+    pointer-events:none;
+  }
+
+  @media (max-width:760px){
+    .app{grid-template-columns:1fr; grid-template-rows:56px 42vh 1fr; grid-template-areas:"header" "stage" "rail";}
+    .rail{border-right:none; border-top:1px solid var(--blueprint-line);}
+  }
+
+  :focus-visible{outline:2px solid var(--amber); outline-offset:2px;}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <svg class="logomark" viewBox="0 0 40 40" aria-hidden="true">
+      <rect class="front" x="6" y="14" width="20" height="20"/>
+      <rect class="back" x="13" y="7" width="20" height="20"/>
+      <line class="edge" x1="6" y1="14" x2="13" y2="7"/>
+      <line class="edge" x1="26" y1="14" x2="33" y2="7"/>
+      <line class="edge" x1="26" y1="34" x2="33" y2="27"/>
+      <line class="edge" x1="6" y1="34" x2="13" y2="27"/>
+    </svg>
+    <div class="brand">
+      <span class="name">Flatline</span>
+      <span class="tag">2D → 3D converter</span>
+    </div>
+    <div class="spacer"></div>
+    <div class="deploy-note">single-file · no build step</div>
+  </header>
+
+  <aside class="rail">
+    <div class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="image" role="tab">Image</button>
+      <button class="tab-btn" data-tab="shape" role="tab">Shape</button>
+      <button class="tab-btn" data-tab="chart" role="tab">Chart</button>
+    </div>
+
+    <!-- SHAPE PANEL -->
+    <section class="panel" id="panel-shape">
+      <p class="eyebrow">Extrusion</p>
+      <h2 class="step-title">Give a flat outline some depth</h2>
+      <p class="help">One point per line, as <code>x,y</code>. The outline is extruded along Z by the depth below.</p>
+
+      <div class="error-msg" id="shape-error"></div>
+
+      <label class="field">
+        <span class="lbl">Outline points</span>
+        <textarea id="shape-points" spellcheck="false">0,0
+2,0
+2.5,1.5
+1,2.5
+-0.5,1.5</textarea>
+      </label>
+
+      <label class="field">
+        <div class="range-row"><span class="lbl">Extrude depth</span><span class="range-val" id="depth-val">1.5</span></div>
+        <input type="range" id="shape-depth" min="0.2" max="4" step="0.1" value="1.5">
+      </label>
+
+      <label class="field">
+        <span class="lbl">Solid color</span>
+        <div class="color-row">
+          <input type="color" id="shape-color" value="#f2a541">
+          <span class="hex" id="shape-color-hex">#F2A541</span>
+        </div>
+      </label>
+
+      <button class="primary" id="shape-build">Extrude to 3D</button>
+    </section>
+
+    <!-- IMAGE PANEL -->
+    <section class="panel active" id="panel-image">
+      <p class="eyebrow">Photo block</p>
+      <h2 class="step-title">Mount the exact photo in 3D</h2>
+      <p class="help">Your image is applied pixel-for-pixel — nothing warped or displaced. Every upload is analyzed by Gemini to find the actual subject — a circle, a hexagon, a logo, a person even if they touch the edge of the frame — plus a few local methods, so you always have several outlines to choose from.</p>
+
+      <div class="error-msg" id="image-error"></div>
+
+      <div class="file-drop" id="image-drop">
+        <strong>Click to choose an image</strong><br>Any photo works — plain background or not
+        <div class="file-name" id="image-filename"></div>
+      </div>
+      <input type="file" id="image-input" accept="image/*" hidden>
+
+      <div class="checkbox-row">
+        <input type="checkbox" id="image-detect-subject">
+        <label for="image-detect-subject">Also try on-device detection (no API key needed, works if Gemini isn't configured)</label>
+      </div>
+      <p class="help" style="margin-top:-8px;">Adds one more candidate using a model that runs in your browser instead of the server — a free fallback if this site's Gemini key isn't set up yet, or you just want another option to compare.</p>
+
+      <div class="checkbox-row">
+        <input type="checkbox" id="image-gemini-cutout">
+        <label for="image-gemini-cutout">Try Gemini generative cutout (most precise, especially for hair — slower, uses 2 extra API calls)</label>
+      </div>
+      <p class="help" style="margin-top:-8px;">Regenerates your photo on a white and a black background and mathematically recovers a true, fine-detail alpha mask from the difference. Experimental — if the two renders don't line up perfectly, just don't select this candidate from Step 1's grid.</p>
+
+      <div class="field">
+        <span class="lbl" style="display:block; margin-bottom:6px;">Step 1 — pick the correct outline</span>
+        <p class="help" style="margin:0 0 8px;">A few candidate outlines are traced automatically. Tap the one that actually matches your image before converting it.</p>
+
+        <label class="field" style="margin-bottom:10px;">
+          <span class="lbl">Tell Gemini exactly what to outline (optional)</span>
+          <textarea id="gemini-instructions" spellcheck="false" placeholder="e.g. &quot;just the hexagon badge shape, ignore the drop shadow&quot;, or &quot;only the person, not the tie or jacket buttons&quot;, or &quot;trace tightly around the teal border&quot;"></textarea>
+        </label>
+        <button class="primary" id="regenerate-outlines" type="button" style="margin-bottom:14px;">Regenerate outlines with these instructions</button>
+
+        <div class="outline-candidates" id="outline-candidates">
+          <div class="outline-empty" id="outline-empty">upload a photo to see outline options</div>
+        </div>
+        <p class="outline-status" id="outline-status"></p>
+      </div>
+
+      <label class="field">
+        <span class="lbl" style="display:block; margin-bottom:6px;">Step 2 — extrude that outline into 3D</span>
+        <div class="range-row"><span class="lbl">Block thickness</span><span class="range-val" id="thickness-val">0.4</span></div>
+        <input type="range" id="image-thickness" min="0.05" max="1.5" step="0.05" value="0.4">
+      </label>
+
+      <label class="field">
+        <span class="lbl">Edge / back color</span>
+        <div class="color-row">
+          <input type="color" id="image-edge-color" value="#1c2b3d">
+          <span class="hex" id="image-edge-hex">#1C2B3D</span>
+          <span class="hex" id="image-edge-auto" style="color:var(--blueprint-line);">(auto-sampled)</span>
+        </div>
+      </label>
+
+      <button class="primary" id="image-build" disabled>Convert to 3D</button>
+    </section>
+
+    <!-- CHART PANEL -->
+    <section class="panel" id="panel-chart">
+      <p class="eyebrow">Bar chart</p>
+      <h2 class="step-title">Give categories a third axis</h2>
+      <p class="help">Categories, comma-separated. Then one series per line as <code>name: v1, v2, v3…</code></p>
+
+      <div class="error-msg" id="chart-error"></div>
+
+      <label class="field">
+        <span class="lbl">Categories</span>
+        <input type="text" id="chart-categories" value="Q1, Q2, Q3, Q4">
+      </label>
+
+      <label class="field">
+        <span class="lbl">Series</span>
+        <textarea id="chart-series" spellcheck="false">Product A: 10, 15, 7, 12
+Product B: 8, 9, 14, 11
+Product C: 5, 12, 9, 16</textarea>
+      </label>
+
+      <button class="primary" id="chart-build">Plot in 3D</button>
+    </section>
+
+    <div class="divider"></div>
+    <p class="help" style="margin-bottom:0;">Drag the scene to orbit. Scroll or pinch to zoom. Everything renders client-side — nothing uploads to a server, so this works as a static Render site.</p>
+  </aside>
+
+  <div class="stage">
+    <div id="canvas-host"></div>
+    <div id="loading-msg">building scene…</div>
+
+    <div class="view-switcher" role="group" aria-label="Preset views">
+      <button class="view-btn" data-view="front">Front</button>
+      <button class="view-btn" data-view="back">Back</button>
+      <button class="view-btn" data-view="left">Left</button>
+      <button class="view-btn" data-view="right">Right</button>
+      <button class="view-btn" data-view="top">Top</button>
+      <button class="view-btn" data-view="bottom">Bottom</button>
+      <button class="view-btn free active" data-view="free">Free</button>
+    </div>
+
+    <div class="stage-toolbar">
+      <label class="icon-btn" for="auto-orbit" style="cursor:pointer;">
+        <input type="checkbox" id="auto-orbit"> Auto-orbit
+      </label>
+    </div>
+    <div class="stage-hint">pick a view above, or drag to orbit freely · scroll to zoom</div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.185.1/three.module.js";
+
+/* ---------------------------------------------------------------------
+   SCENE SETUP
+--------------------------------------------------------------------- */
+const host = document.getElementById('canvas-host');
+const loadingMsg = document.getElementById('loading-msg');
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0f3a5c);
+scene.fog = new THREE.Fog(0x0f3a5c, 18, 40);
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+host.appendChild(renderer.domElement);
+
+// lighting
+scene.add(new THREE.AmbientLight(0xbcd3e2, 0.55));
+const key = new THREE.DirectionalLight(0xffffff, 1.1);
+key.position.set(6, 10, 8);
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x7fd8e8, 0.4);
+rim.position.set(-8, 4, -6);
+scene.add(rim);
+
+// drafting-table grid
+const grid = new THREE.GridHelper(24, 24, 0x7fd8e8, 0x2f6a8c);
+grid.material.transparent = true;
+grid.material.opacity = 0.35;
+grid.position.y = 0;
+scene.add(grid);
+
+// small axis triad, bottom-left-ish in world space for orientation
+const axes = new THREE.AxesHelper(1.4);
+axes.position.set(-9, 0.01, 9);
+scene.add(axes);
+
+let currentObject = null;
+function clearCurrentObject() {
+  if (currentObject) {
+    scene.remove(currentObject);
+    currentObject.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+      }
+    });
+    currentObject = null;
+  }
+}
+function setCurrentObject(obj) {
+  clearCurrentObject();
+  currentObject = obj;
+  scene.add(obj);
+}
+
+/* ---------------------------------------------------------------------
+   CUSTOM ORBIT CAMERA (drag to rotate, wheel to zoom, or snap to a
+   named view — no extra deps beyond three.js core)
+--------------------------------------------------------------------- */
+const DEFAULT_VIEW = { theta: Math.PI * 0.28, phi: Math.PI * 0.32, radius: 12 };
+const orbit = { theta: DEFAULT_VIEW.theta, phi: DEFAULT_VIEW.phi, radius: DEFAULT_VIEW.radius, target: new THREE.Vector3(0, 0.8, 0) };
+const goal = { theta: orbit.theta, phi: orbit.phi, radius: orbit.radius };
+const RADIUS_MIN = 3, RADIUS_MAX = 32;
+const PHI_EPS = 0.001; // stay just off the poles so lookAt stays stable
+let autoOrbit = false;
+
+const NAMED_VIEWS = {
+  front:  { theta: 0,                phi: Math.PI / 2,        radius: 10 },
+  back:   { theta: Math.PI,          phi: Math.PI / 2,        radius: 10 },
+  right:  { theta: Math.PI / 2,      phi: Math.PI / 2,        radius: 10 },
+  left:   { theta: -Math.PI / 2,     phi: Math.PI / 2,        radius: 10 },
+  top:    { theta: 0,                phi: PHI_EPS,            radius: 10 },
+  bottom: { theta: 0,                phi: Math.PI - PHI_EPS,  radius: 10 },
+  free:   DEFAULT_VIEW,
+};
+
+function lerpAngle(current, target, t) {
+  let delta = ((target - current + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  return current + delta * t;
+}
+
+function setView(name) {
+  const v = NAMED_VIEWS[name];
+  if (!v) return;
+  goal.theta = v.theta; goal.phi = v.phi; goal.radius = v.radius;
+  document.getElementById('auto-orbit').checked = false;
+  autoOrbit = false;
+  document.querySelectorAll('.view-btn').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+}
+
+function updateCamera() {
+  orbit.theta = lerpAngle(orbit.theta, goal.theta, 0.14);
+  orbit.phi += (goal.phi - orbit.phi) * 0.14;
+  orbit.radius += (goal.radius - orbit.radius) * 0.14;
+
+  const phi = Math.max(PHI_EPS, Math.min(Math.PI - PHI_EPS, orbit.phi));
+  const x = orbit.target.x + orbit.radius * Math.sin(phi) * Math.sin(orbit.theta);
+  const y = orbit.target.y + orbit.radius * Math.cos(phi);
+  const z = orbit.target.z + orbit.radius * Math.sin(phi) * Math.cos(orbit.theta);
+  camera.position.set(x, y, z);
+  camera.lookAt(orbit.target);
+}
+
+let dragging = false, lastX = 0, lastY = 0;
+const dom = renderer.domElement;
+dom.addEventListener('pointerdown', e => {
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  dom.setPointerCapture(e.pointerId);
+});
+dom.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  orbit.theta -= dx * 0.0055;
+  orbit.phi -= dy * 0.0055;
+  orbit.phi = Math.max(PHI_EPS, Math.min(Math.PI - PHI_EPS, orbit.phi));
+  goal.theta = orbit.theta; goal.phi = orbit.phi; // dragging takes over from any preset
+  document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
+});
+window.addEventListener('pointerup', () => dragging = false);
+dom.addEventListener('wheel', e => {
+  e.preventDefault();
+  orbit.radius = Math.max(RADIUS_MIN, Math.min(RADIUS_MAX, orbit.radius + e.deltaY * 0.012));
+  goal.radius = orbit.radius;
+}, { passive: false });
+
+document.querySelectorAll('.view-btn').forEach(btn => {
+  btn.addEventListener('click', () => setView(btn.dataset.view));
+});
+document.getElementById('auto-orbit').addEventListener('change', e => {
+  autoOrbit = e.target.checked;
+  if (autoOrbit) document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
+});
+
+/* ---------------------------------------------------------------------
+   RESIZE + RENDER LOOP
+--------------------------------------------------------------------- */
+function resize() {
+  const w = host.clientWidth, h = host.clientHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+window.addEventListener('resize', resize);
+resize();
+
+function animate() {
+  requestAnimationFrame(animate);
+  if (autoOrbit && !dragging) goal.theta += 0.0025;
+  updateCamera();
+  renderer.render(scene, camera);
+}
+animate();
+
+/* ---------------------------------------------------------------------
+   HELPERS
+--------------------------------------------------------------------- */
+function centerGeometry(geometry) {
+  geometry.computeBoundingBox();
+  const c = new THREE.Vector3();
+  geometry.boundingBox.getCenter(c);
+  geometry.translate(-c.x, -c.y, -c.z);
+  return geometry;
+}
+function showError(id, msg) {
+  const el = document.getElementById(id);
+  el.textContent = msg;
+  el.style.display = msg ? 'block' : 'none';
+}
+function withLoading(fn) {
+  loadingMsg.style.display = 'flex';
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    try { fn(); } finally { loadingMsg.style.display = 'none'; }
+  }));
+}
+
+/* ---------------------------------------------------------------------
+   1. SHAPE -> EXTRUSION
+--------------------------------------------------------------------- */
+function parsePoints(text) {
+  return text.split('\n').map(l => l.trim()).filter(Boolean).map(line => {
+    const parts = line.split(',').map(s => parseFloat(s.trim()));
+    if (parts.length !== 2 || parts.some(isNaN)) throw new Error(`Bad point: "${line}" — use "x,y"`);
+    return parts;
+  });
+}
+
+function buildShape() {
+  showError('shape-error', '');
+  let pts;
+  try {
+    pts = parsePoints(document.getElementById('shape-points').value);
+    if (pts.length < 3) throw new Error('Need at least 3 points to form a shape.');
+  } catch (err) {
+    showError('shape-error', err.message);
+    return;
+  }
+
+  withLoading(() => {
+    const depth = parseFloat(document.getElementById('shape-depth').value);
+    const color = document.getElementById('shape-color').value;
+
+    const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+    const geometry = new THREE.ExtrudeGeometry(shape, {
+      depth, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 2, curveSegments: 24
+    });
+    centerGeometry(geometry);
+
+    const material = new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.08 });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.rotation.x = -Math.PI / 2; // stand it up off the drafting table
+
+    const edges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(geometry, 20),
+      new THREE.LineBasicMaterial({ color: 0x0b2545, linewidth: 1 })
+    );
+    edges.rotation.x = -Math.PI / 2;
+
+    const group = new THREE.Group();
+    group.add(mesh, edges);
+    group.position.y = depth / 2;
+    setCurrentObject(group);
+  });
+}
+document.getElementById('shape-build').addEventListener('click', buildShape);
+document.getElementById('shape-depth').addEventListener('input', e => {
+  document.getElementById('depth-val').textContent = parseFloat(e.target.value).toFixed(1);
+});
+document.getElementById('shape-color').addEventListener('input', e => {
+  document.getElementById('shape-color-hex').textContent = e.target.value.toUpperCase();
+});
+
+/* ---------------------------------------------------------------------
+   2. IMAGE -> SHAPE-MATCHED, UNDISTORTED PHOTO BLOCK
+   The uploaded image is applied, unmodified, as a texture — no pixel is
+   ever moved or warped. Its outline comes from one of three sources,
+   tried in order:
+     1. The image's own alpha channel, if it has a real cutout (circle,
+        logo, pre-cut person, any polygon) — traced exactly.
+     2. An on-device subject-detection model (opt-in), for an ordinary
+        opaque photo of a person.
+     3. Otherwise, a plain rectangular panel (the reliable default).
+--------------------------------------------------------------------- */
+
+// ---- pixel-boundary contour tracing (see design notes: traces the
+// exact edge between foreground/background pixel-squares) ----
+function traceContours(mask, W, H) {
+  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 0 : mask[y * W + x];
+  const adj = new Map();
+  const key = (x, y) => x + ',' + y;
+  function addEdge(x1, y1, x2, y2) {
+    const k1 = key(x1, y1), k2 = key(x2, y2);
+    if (!adj.has(k1)) adj.set(k1, []);
+    if (!adj.has(k2)) adj.set(k2, []);
+    adj.get(k1).push(k2);
+    adj.get(k2).push(k1);
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!at(x, y)) continue;
+    if (!at(x - 1, y)) addEdge(x, y, x, y + 1);
+    if (!at(x + 1, y)) addEdge(x + 1, y, x + 1, y + 1);
+    if (!at(x, y - 1)) addEdge(x, y, x + 1, y);
+    if (!at(x, y + 1)) addEdge(x, y + 1, x + 1, y + 1);
+  }
+  const visited = new Set();
+  const edgeId = (a, b) => a < b ? a + '|' + b : b + '|' + a;
+  const loops = [];
+  function walk(startKey, firstNext) {
+    const loop = [startKey];
+    let prev = startKey, curr = firstNext;
+    visited.add(edgeId(startKey, firstNext));
+    let guard = 0;
+    while (curr !== startKey && guard++ < W * H * 8) {
+      loop.push(curr);
+      let next = null;
+      for (const cand of adj.get(curr)) {
+        if (cand === prev) continue;
+        if (!visited.has(edgeId(curr, cand))) { next = cand; break; }
+      }
+      if (next === null) break;
+      visited.add(edgeId(curr, next));
+      prev = curr; curr = next;
+    }
+    return curr === startKey ? loop : null;
+  }
+  for (const [aKey, neighbors] of adj.entries()) {
+    for (const bKey of neighbors) {
+      if (visited.has(edgeId(aKey, bKey))) continue;
+      const loop = walk(aKey, bKey);
+      if (loop) loops.push(loop);
+    }
+  }
+  return loops.map(loop => loop.map(k => { const [x, y] = k.split(',').map(Number); return { x, y }; }));
+}
+function polygonArea(points) {
+  let a = 0;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i], q = points[(i + 1) % points.length];
+    a += p.x * q.y - q.x * p.y;
+  }
+  return Math.abs(a) / 2;
+}
+function simplifyPolygon(points, tolerance) {
+  function perpDist(p, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+    if (len === 0) return Math.hypot(p.x - a.x, p.y - a.y);
+    const t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / (len * len);
+    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+  }
+  function dp(pts) {
+    if (pts.length < 3) return pts;
+    let maxD = -1, idx = -1;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const d = perpDist(pts[i], pts[0], pts[pts.length - 1]);
+      if (d > maxD) { maxD = d; idx = i; }
+    }
+    if (maxD > tolerance) {
+      return dp(pts.slice(0, idx + 1)).slice(0, -1).concat(dp(pts.slice(idx)));
+    }
+    return [pts[0], pts[pts.length - 1]];
+  }
+  return points.length < 3 ? points : dp(points);
+}
+
+// Collapses near-duplicate points left over from pixel-grid rasterization
+// (e.g. a sharp apex that traced as two 1px-apart corners).
+function mergeClosePoints(points, minDist) {
+  const out = [];
+  for (const p of points) {
+    if (out.length && Math.hypot(p.x - out[out.length - 1].x, p.y - out[out.length - 1].y) < minDist) {
+      out[out.length - 1] = { x: (out[out.length - 1].x + p.x) / 2, y: (out[out.length - 1].y + p.y) / 2 };
+    } else out.push(p);
+  }
+  if (out.length > 1 && Math.hypot(out[0].x - out[out.length - 1].x, out[0].y - out[out.length - 1].y) < minDist) {
+    out[0] = { x: (out[0].x + out[out.length - 1].x) / 2, y: (out[0].y + out[out.length - 1].y) / 2 };
+    out.pop();
+  }
+  return out;
+}
+
+function turningAngleDeg(prev, curr, next) {
+  const v1x = curr.x - prev.x, v1y = curr.y - prev.y;
+  const v2x = next.x - curr.x, v2y = next.y - curr.y;
+  const m1 = Math.hypot(v1x, v1y), m2 = Math.hypot(v2x, v2y);
+  if (m1 === 0 || m2 === 0) return 0;
+  const cos = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (m1 * m2)));
+  return Math.acos(cos) * 180 / Math.PI;
+}
+
+// Pen-tool-style outline: real corners (turning angle above the threshold —
+// a hexagon's ~60°, a person's shoulder or elbow) are kept exact, like an
+// anchor point with no handles. Everything else is progressively rounded
+// into a smooth curve via selective Chaikin corner-cutting, like an anchor
+// point with bezier handles.
+function smoothOutline(points, cornerDeg = 32, iterations = 2) {
+  let pts = points.slice();
+  for (let iter = 0; iter < iterations; iter++) {
+    const n = pts.length;
+    if (n < 4) break;
+    const sharp = pts.map((p, i) => turningAngleDeg(pts[(i - 1 + n) % n], p, pts[(i + 1) % n]) > cornerDeg);
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i + 1) % n];
+      const aSharp = sharp[i], bSharp = sharp[(i + 1) % n];
+      out.push(aSharp ? a : { x: a.x + (b.x - a.x) * 0.25, y: a.y + (b.y - a.y) * 0.25 });
+      if (!bSharp) out.push({ x: a.x + (b.x - a.x) * 0.75, y: a.y + (b.y - a.y) * 0.75 });
+    }
+    pts = out;
+  }
+  return pts;
+}
+
+function shapeFromMask(mask, maskW, maskH, targetWidth) {
+  const loops = traceContours(mask, maskW, maskH);
+  if (loops.length === 0) return null;
+  let bestIdx = 0, bestArea = -1;
+  loops.forEach((loop, i) => { const a = polygonArea(loop); if (a > bestArea) { bestArea = a; bestIdx = i; } });
+  if (bestArea < maskW * maskH * 0.01) return null; // too small to be meaningful
+
+  let pts = simplifyPolygon(loops[bestIdx], 3.0);
+  if (pts.length < 3) return null;
+  pts = mergeClosePoints(pts, 4);
+  if (pts.length < 3) return null;
+  pts = smoothOutline(pts, 32, 2);
+
+  const targetHeight = targetWidth * (maskH / maskW);
+  const shapePoints = pts.map(p => new THREE.Vector2(
+    (p.x / maskW - 0.5) * targetWidth,
+    (0.5 - p.y / maskH) * targetHeight
+  ));
+  return { shapePoints, width: targetWidth, height: targetHeight };
+}
+
+
+function applyPhotoCapUV(geometry, width, height) {
+  const pos = geometry.attributes.position;
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uv[i * 2] = pos.getX(i) / width + 0.5;
+    uv[i * 2 + 1] = pos.getY(i) / height + 0.5;
+  }
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
+// ---- outline from plain image content, no transparency required ----
+// Samples the background color from the image border, then flood-fills
+// every border-connected pixel that matches it. Whatever's left over is
+// the figure — works for a logo/badge/product shot on any flat backdrop.
+function detectBackgroundMask(idata, W, H, threshold = 38) {
+  const rgbAt = (x, y) => { const i = (y * W + x) * 4; return [idata[i], idata[i + 1], idata[i + 2]]; };
+
+  let br = 0, bg = 0, bb = 0, bn = 0;
+  for (let x = 0; x < W; x++) { for (const y of [0, H - 1]) { const [r, g, b] = rgbAt(x, y); br += r; bg += g; bb += b; bn++; } }
+  for (let y = 0; y < H; y++) { for (const x of [0, W - 1]) { const [r, g, b] = rgbAt(x, y); br += r; bg += g; bb += b; bn++; } }
+  const bgColor = [br / bn, bg / bn, bb / bn];
+
+  const isBg = (x, y) => {
+    const [r, g, b] = rgbAt(x, y);
+    return Math.hypot(r - bgColor[0], g - bgColor[1], b - bgColor[2]) < threshold;
+  };
+
+  const visited = new Uint8Array(W * H);
+  const queue = [];
+  function tryPush(x, y) {
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    const idx = y * W + x;
+    if (visited[idx] || !isBg(x, y)) return;
+    visited[idx] = 1;
+    queue.push(idx);
+  }
+  for (let x = 0; x < W; x++) { tryPush(x, 0); tryPush(x, H - 1); }
+  for (let y = 0; y < H; y++) { tryPush(0, y); tryPush(W - 1, y); }
+
+  let qi = 0;
+  while (qi < queue.length) {
+    const idx = queue[qi++];
+    const x = idx % W, y = (idx / W) | 0;
+    tryPush(x - 1, y); tryPush(x + 1, y); tryPush(x, y - 1); tryPush(x, y + 1);
+  }
+
+  const mask = new Uint8Array(W * H);
+  let fgCount = 0;
+  for (let i = 0; i < mask.length; i++) { mask[i] = visited[i] ? 0 : 1; if (mask[i]) fgCount++; }
+  const fgFraction = fgCount / (W * H);
+  if (fgFraction < 0.02 || fgFraction > 0.97) return null; // no clear, bounded figure found
+  return mask;
+}
+
+// ---- optional on-device subject detection (loaded lazily, only if used) ----
+let _segmenterPromise = null;
+function getImageSegmenter() {
+  if (!_segmenterPromise) {
+    _segmenterPromise = (async () => {
+      const { ImageSegmenter, FilesetResolver } = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest");
+      const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm");
+      return await ImageSegmenter.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite",
+          delegate: "CPU",
+        },
+        runningMode: "IMAGE",
+        outputCategoryMask: true,
+        outputConfidenceMasks: false,
+      });
+    })();
+  }
+  return _segmenterPromise;
+}
+async function segmentSubjectMask(imgEl, maskW, maskH) {
+  const segmenter = await getImageSegmenter();
+  const result = segmenter.segment(imgEl);
+  const catMask = result.categoryMask;
+  const raw = catMask.getAsUint8Array();
+  const mw = catMask.width, mh = catMask.height;
+  const out = new Uint8Array(maskW * maskH);
+  for (let y = 0; y < maskH; y++) {
+    const sy = Math.min(mh - 1, Math.floor(y * mh / maskH));
+    for (let x = 0; x < maskW; x++) {
+      const sx = Math.min(mw - 1, Math.floor(x * mw / maskW));
+      out[y * maskW + x] = raw[sy * mw + sx] > 0 ? 1 : 0;
+    }
+  }
+  catMask.close && catMask.close();
+  result.close && result.close();
+  return out;
+}
+
+// ---- Gemini-backed subject segmentation, via the server's /api/segment
+// proxy (the API key lives server-side only — see server.js). Understands
+// actual image content, so it handles cases flood-fill can't: a person
+// whose hair/shoulders touch the frame edges, a subject on a busy or
+// gradient background, etc. ----
+async function segmentSubjectMaskGemini(imgEl, maskW, maskH, instructions) {
+  const iw = imgEl.naturalWidth, ih = imgEl.naturalHeight;
+  const sendDim = 768; // matches Gemini's own internal tiling size — no benefit sending larger
+  const scale = Math.min(1, sendDim / Math.max(iw, ih));
+  const c = document.createElement('canvas');
+  c.width = Math.round(iw * scale); c.height = Math.round(ih * scale);
+  c.getContext('2d').drawImage(imgEl, 0, 0, c.width, c.height);
+  const dataUrl = c.toDataURL('image/jpeg', 0.85);
+  const imageBase64 = dataUrl.split(',')[1];
+
+  const resp = await fetch('/api/segment', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ imageBase64, mimeType: 'image/jpeg', instructions }),
+  });
+  const data = await resp.json();
+  if (!resp.ok) throw new Error(data.error || `Server returned HTTP ${resp.status}`);
+  const entry = data.masks && data.masks[0];
+  if (!entry || !entry.box_2d || !entry.mask) throw new Error('No usable mask in Gemini response.');
+
+  // box_2d is [y0, x0, y1, x1] normalized 0-1000, relative to the image
+  // Gemini saw — map that straight onto our maskW x maskH working grid.
+  const [y0, x0, y1, x1] = entry.box_2d;
+  const bx0 = Math.round((x0 / 1000) * maskW), by0 = Math.round((y0 / 1000) * maskH);
+  const bx1 = Math.round((x1 / 1000) * maskW), by1 = Math.round((y1 / 1000) * maskH);
+  const bw = Math.max(1, bx1 - bx0), bh = Math.max(1, by1 - by0);
+
+  const maskSrc = entry.mask.startsWith('data:') ? entry.mask : `data:image/png;base64,${entry.mask}`;
+  const maskImg = await new Promise((resolve, reject) => {
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => reject(new Error('Could not decode the mask image from Gemini.'));
+    im.src = maskSrc;
+  });
+
+  const mc = document.createElement('canvas');
+  mc.width = bw; mc.height = bh;
+  mc.getContext('2d').drawImage(maskImg, 0, 0, bw, bh);
+  const probs = mc.getContext('2d').getImageData(0, 0, bw, bh).data;
+
+  const out = new Uint8Array(maskW * maskH);
+  for (let y = 0; y < bh; y++) {
+    const gy = by0 + y;
+    if (gy < 0 || gy >= maskH) continue;
+    for (let x = 0; x < bw; x++) {
+      const gx = bx0 + x;
+      if (gx < 0 || gx >= maskW) continue;
+      out[gy * maskW + gx] = probs[(y * bw + x) * 4] > 127 ? 1 : 0;
+    }
+  }
+  return out;
+}
+
+// ---- Generative cutout: asks Gemini to re-render the photo on white, then
+// on black, keeping the subject unchanged, then recovers a true alpha
+// channel from the difference between the two (classic difference matting:
+// alpha = 1 - (white_render - black_render)/255 per channel). This is
+// slower and costs two generation calls, so it's opt-in — but it captures
+// fine edge detail (hair, semi-transparent bits) that a coarse segmentation
+// mask can't. Verified math: opaque pixel -> alpha 1; pure background pixel
+// (255 on white, 0 on black) -> alpha 0; a 50%-alpha edge pixel -> alpha 0.5.
+async function segmentSubjectMaskGeminiCutout(imgEl, maskW, maskH, instructions) {
+  const iw = imgEl.naturalWidth, ih = imgEl.naturalHeight;
+  const sendDim = 768;
+  const scale = Math.min(1, sendDim / Math.max(iw, ih));
+  const c = document.createElement('canvas');
+  c.width = Math.round(iw * scale); c.height = Math.round(ih * scale);
+  c.getContext('2d').drawImage(imgEl, 0, 0, c.width, c.height);
+  const imageBase64 = c.toDataURL('image/jpeg', 0.92).split(',')[1];
+
+  const resp = await fetch('/api/gemini-cutout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ imageBase64, mimeType: 'image/jpeg', instructions }),
+  });
+  const data = await resp.json();
+  if (!resp.ok) throw new Error(data.error || `Server returned HTTP ${resp.status}`);
+  if (!data.white?.data || !data.black?.data) throw new Error('Incomplete response from the generative cutout endpoint.');
+
+  const loadImg = (mime, b64) => new Promise((resolve, reject) => {
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => reject(new Error('Could not decode a generated image.'));
+    im.src = `data:${mime};base64,${b64}`;
+  });
+  const [whiteImg, blackImg] = await Promise.all([
+    loadImg(data.white.mimeType, data.white.data),
+    loadImg(data.black.mimeType, data.black.data),
+  ]);
+
+  const wc = document.createElement('canvas'); wc.width = maskW; wc.height = maskH;
+  const bc = document.createElement('canvas'); bc.width = maskW; bc.height = maskH;
+  wc.getContext('2d').drawImage(whiteImg, 0, 0, maskW, maskH);
+  bc.getContext('2d').drawImage(blackImg, 0, 0, maskW, maskH);
+  const w = wc.getContext('2d').getImageData(0, 0, maskW, maskH).data;
+  const b = bc.getContext('2d').getImageData(0, 0, maskW, maskH).data;
+
+  const out = new Uint8Array(maskW * maskH);
+  for (let i = 0; i < maskW * maskH; i++) {
+    const p = i * 4;
+    const aR = 1 - (w[p] - b[p]) / 255;
+    const aG = 1 - (w[p + 1] - b[p + 1]) / 255;
+    const aB = 1 - (w[p + 2] - b[p + 2]) / 255;
+    const alpha = Math.max(0, Math.min(1, (aR + aG + aB) / 3));
+    out[i] = alpha > 0.5 ? 1 : 0;
+  }
+  return out;
+}
+
+let loadedImage = null;
+let lastOutline = null;       // { forImage, shapeInfo } — the CONFIRMED, user-picked outline
+let outlineCandidates = [];   // the current set of selectable candidates
+
+const imageInput = document.getElementById('image-input');
+document.getElementById('image-drop').addEventListener('click', () => imageInput.click());
+imageInput.addEventListener('change', () => {
+  const file = imageInput.files[0];
+  showError('image-error', '');
+  if (!file) return;
+  document.getElementById('image-filename').textContent = file.name;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      loadedImage = img;
+      lastOutline = null;
+      document.getElementById('image-build').disabled = true;
+      const auto = sampleAverageColor(img);
+      document.getElementById('image-edge-color').value = auto;
+      document.getElementById('image-edge-hex').textContent = auto.toUpperCase();
+      generateOutlineCandidates();
+    };
+    img.onerror = () => showError('image-error', 'Could not read that image file.');
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+document.getElementById('image-detect-subject').addEventListener('change', () => {
+  if (loadedImage) generateOutlineCandidates();
+});
+document.getElementById('image-gemini-cutout').addEventListener('change', () => {
+  if (loadedImage) generateOutlineCandidates();
+});
+document.getElementById('regenerate-outlines').addEventListener('click', () => {
+  if (loadedImage) generateOutlineCandidates();
+  else showError('image-error', 'Choose an image first.');
+});
+
+function sampleAverageColor(img) {
+  const s = document.createElement('canvas');
+  s.width = 12; s.height = 12;
+  const ctx = s.getContext('2d');
+  ctx.drawImage(img, 0, 0, 12, 12);
+  const data = ctx.getImageData(0, 0, 12, 12).data;
+  let r = 0, g = 0, b = 0, n = data.length / 4;
+  for (let i = 0; i < data.length; i += 4) { r += data[i]; g += data[i + 1]; b += data[i + 2]; }
+  r = Math.round(r / n * 0.65); g = Math.round(g / n * 0.65); b = Math.round(b / n * 0.65);
+  return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
+}
+
+const MAX_TEXTURE_DIM = 2048; // performance cap only — resized proportionally, never cropped or squished
+const MASK_DIM = 220;         // resolution used only for tracing candidate silhouettes, not the texture
+
+function rectangleShapeInfo(iw, ih) {
+  const width = 6, height = 6 * (ih / iw);
+  const hw = width / 2, hh = height / 2;
+  return {
+    width, height,
+    shapePoints: [
+      new THREE.Vector2(-hw, hh), new THREE.Vector2(hw, hh),
+      new THREE.Vector2(hw, -hh), new THREE.Vector2(-hw, -hh),
+    ],
+  };
+}
+
+function drawOutlinePreview(canvas, img, shapeInfo, dispMax) {
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  const scale = dispMax / Math.max(iw, ih);
+  canvas.width = Math.round(iw * scale);
+  canvas.height = Math.round(ih * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  const { width, height, shapePoints } = shapeInfo;
+  const toCanvas = p => ({
+    x: (p.x / width + 0.5) * canvas.width,
+    y: (0.5 - p.y / height) * canvas.height,
+  });
+  const pts = shapePoints.map(toCanvas);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, canvas.width, canvas.height);
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.closePath();
+  ctx.clip('evenodd');
+  ctx.fillStyle = 'rgba(11,37,69,0.55)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.closePath();
+  ctx.strokeStyle = '#f2a541';
+  ctx.lineWidth = Math.max(1.5, canvas.width * 0.012);
+  ctx.stroke();
+}
+
+// STEP 1: trace several candidate outlines with different strategies/
+// thresholds, so a bad guess from any single method doesn't block the
+// person — they pick the one that actually matches, like choosing among
+// a few pen-tool selections rather than trusting one auto-trace blindly.
+async function generateOutlineCandidates() {
+  const grid = document.getElementById('outline-candidates');
+  const statusEl = document.getElementById('outline-status');
+  const buildBtn = document.getElementById('image-build');
+  buildBtn.disabled = true;
+  if (!loadedImage) {
+    grid.innerHTML = '<div class="outline-empty" id="outline-empty">upload a photo to see outline options</div>';
+    statusEl.textContent = '';
+    return;
+  }
+  grid.innerHTML = '<div class="outline-empty">tracing candidate outlines…</div>';
+  statusEl.textContent = '';
+
+  const instructions = document.getElementById('gemini-instructions').value.trim();
+  const iw = loadedImage.naturalWidth, ih = loadedImage.naturalHeight;
+  const maskScale = MASK_DIM / Math.max(iw, ih);
+  const maskW = Math.max(1, Math.round(iw * maskScale)), maskH = Math.max(1, Math.round(ih * maskScale));
+
+  const mc = document.createElement('canvas');
+  mc.width = maskW; mc.height = maskH;
+  const mctx = mc.getContext('2d');
+  mctx.drawImage(loadedImage, 0, 0, maskW, maskH);
+  const idata = mctx.getImageData(0, 0, maskW, maskH).data;
+
+  let hasAlpha = false;
+  for (let i = 3; i < idata.length; i += 4 * 17) { if (idata[i] < 250) { hasAlpha = true; break; } }
+
+  const candidates = [];
+  const seenFractions = [];
+  function addCandidate(label, mask) {
+    if (!mask) return;
+    let fg = 0; for (let i = 0; i < mask.length; i++) fg += mask[i];
+    const frac = fg / mask.length;
+    if (frac < 0.015 || frac > 0.98) return;
+    if (seenFractions.some(f => Math.abs(f - frac) < 0.01)) return; // skip near-duplicates
+    const shapeInfo = shapeFromMask(mask, maskW, maskH, 6);
+    if (!shapeInfo) return;
+    seenFractions.push(frac);
+    candidates.push({ label, shapeInfo });
+  }
+
+  if (hasAlpha) {
+    const m = new Uint8Array(maskW * maskH);
+    for (let i = 0; i < maskW * maskH; i++) m[i] = idata[i * 4 + 3] > 24 ? 1 : 0;
+    addCandidate('From transparency', m);
+  } else {
+    addCandidate('Medium edge', detectBackgroundMask(idata, maskW, maskH, 38));
+    addCandidate('Tight edge', detectBackgroundMask(idata, maskW, maskH, 20));
+    addCandidate('Loose edge', detectBackgroundMask(idata, maskW, maskH, 60));
+  }
+
+  // Gemini understands actual image content — attempted automatically for
+  // every image (including a "human touching the frame edges" photo that
+  // flood-fill can't seed correctly). Fails silently into the other
+  // candidates if the server has no GEMINI_API_KEY configured.
+  grid.innerHTML = instructions
+    ? '<div class="outline-empty">asking Gemini to find the subject, following your instructions…</div>'
+    : '<div class="outline-empty">asking Gemini to find the subject…</div>';
+  try {
+    const m = await segmentSubjectMaskGemini(loadedImage, maskW, maskH, instructions);
+    addCandidate(instructions ? 'Gemini (your instructions)' : 'AI subject (Gemini)', m);
+  } catch (err) {
+    console.warn('Gemini segmentation unavailable:', err.message);
+    if (instructions) statusEl.textContent = 'Gemini (instructed) failed: ' + err.message;
+  }
+
+  const detectSubject = document.getElementById('image-detect-subject').checked;
+  if (detectSubject) {
+    grid.innerHTML = '<div class="outline-empty">also trying on-device detection…</div>';
+    try {
+      const m = await segmentSubjectMask(loadedImage, maskW, maskH);
+      addCandidate('AI subject (on-device)', m);
+    } catch (err) {
+      console.error(err);
+      statusEl.textContent = "Couldn't load the on-device detection model (needs an internet connection).";
+    }
+  }
+
+  const geminiCutout = document.getElementById('image-gemini-cutout').checked;
+  if (geminiCutout) {
+    grid.innerHTML = '<div class="outline-empty">generating white/black renders for a precise cutout…</div>';
+    try {
+      const m = await segmentSubjectMaskGeminiCutout(loadedImage, maskW, maskH, instructions);
+      addCandidate(instructions ? 'Gemini cutout (your instructions)' : 'Gemini cutout (fine detail)', m);
+    } catch (err) {
+      console.warn('Gemini generative cutout unavailable:', err.message);
+      statusEl.textContent = "Generative cutout failed: " + err.message;
+    }
+  }
+
+  candidates.push({ label: 'Full rectangle', shapeInfo: rectangleShapeInfo(iw, ih) });
+
+  outlineCandidates = candidates;
+  grid.innerHTML = '';
+  candidates.forEach((c, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'candidate-btn';
+    const canvas = document.createElement('canvas');
+    const label = document.createElement('span');
+    label.className = 'candidate-label';
+    label.textContent = c.label;
+    btn.appendChild(canvas);
+    btn.appendChild(label);
+    btn.addEventListener('click', () => selectOutlineCandidate(i));
+    grid.appendChild(btn);
+    drawOutlinePreview(canvas, loadedImage, c.shapeInfo, 160);
+  });
+
+  // When the user gave explicit instructions, that's the candidate they
+  // actually asked for — default to it instead of the generic first guess.
+  const preferredIdx = instructions
+    ? candidates.findIndex(c => c.label.includes('your instructions'))
+    : -1;
+  selectOutlineCandidate(preferredIdx >= 0 ? preferredIdx : 0);
+}
+
+function selectOutlineCandidate(i) {
+  const c = outlineCandidates[i];
+  if (!c) return;
+  document.querySelectorAll('.candidate-btn').forEach((b, idx) => b.classList.toggle('selected', idx === i));
+  lastOutline = { forImage: loadedImage, shapeInfo: c.shapeInfo };
+  document.getElementById('outline-status').textContent = `Selected: "${c.label}". Click "Convert to 3D" when this looks right.`;
+  document.getElementById('image-build').disabled = false;
+}
+
+
+async function buildImage() {
+  showError('image-error', '');
+  if (!loadedImage) { showError('image-error', 'Choose an image first.'); return; }
+  if (!lastOutline || lastOutline.forImage !== loadedImage) {
+    showError('image-error', 'Pick one of the outline options above first.');
+    return;
+  }
+
+  const buildBtn = document.getElementById('image-build');
+  buildBtn.disabled = true;
+  loadingMsg.textContent = 'building scene…';
+  loadingMsg.style.display = 'flex';
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+  try {
+    const thickness = parseFloat(document.getElementById('image-thickness').value);
+    const edgeColor = document.getElementById('image-edge-color').value;
+
+    // Use the exact outline the user picked in Step 1 — no re-detection here,
+    // so what was shown in the candidate grid is exactly what gets built.
+    const shapeInfo = lastOutline.shapeInfo;
+
+    // full-quality, undistorted texture straight from the source image
+    const iw = loadedImage.naturalWidth, ih = loadedImage.naturalHeight;
+    const texScale = Math.min(1, MAX_TEXTURE_DIM / Math.max(iw, ih));
+    let textureSource = loadedImage;
+    if (texScale < 1) {
+      const c = document.createElement('canvas');
+      c.width = Math.round(iw * texScale); c.height = Math.round(ih * texScale);
+      c.getContext('2d').drawImage(loadedImage, 0, 0, c.width, c.height);
+      textureSource = c;
+    }
+    const texture = new THREE.Texture(textureSource);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    texture.needsUpdate = true;
+
+    // STEP 2: extrude that exact outline (circle, hexagon, human silhouette,
+    // or plain rectangle — same code path either way) and cap it with the
+    // undistorted photo.
+    const { width, height, shapePoints } = shapeInfo;
+    const shape = new THREE.Shape(shapePoints);
+
+    const blockGeo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
+    const blockMat = new THREE.MeshStandardMaterial({ color: edgeColor, roughness: 0.85, metalness: 0.0 });
+    const block = new THREE.Mesh(blockGeo, blockMat);
+
+    const capGeo = new THREE.ShapeGeometry(shape);
+    applyPhotoCapUV(capGeo, width, height);
+    const capMat = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55, metalness: 0.0 });
+    const cap = new THREE.Mesh(capGeo, capMat);
+    cap.position.z = thickness + 0.003;
+
+    const outline = new THREE.LineSegments(
+      new THREE.EdgesGeometry(blockGeo, 15),
+      new THREE.LineBasicMaterial({ color: 0x0b2545 })
+    );
+
+    const group = new THREE.Group();
+    group.add(block, cap, outline);
+    group.position.y = height / 2;
+    setCurrentObject(group);
+    setView('front');
+  } catch (err) {
+    console.error(err);
+    showError('image-error', 'Something went wrong building the 3D model: ' + err.message);
+  } finally {
+    loadingMsg.style.display = 'none';
+    buildBtn.disabled = false;
+  }
+}
+document.getElementById('image-build').addEventListener('click', buildImage);
+document.getElementById('image-thickness').addEventListener('input', e => {
+  document.getElementById('thickness-val').textContent = parseFloat(e.target.value).toFixed(2);
+});
+document.getElementById('image-edge-color').addEventListener('input', e => {
+  document.getElementById('image-edge-hex').textContent = e.target.value.toUpperCase();
+});
+
+/* ---------------------------------------------------------------------
+   3. CHART -> 3D BARS
+--------------------------------------------------------------------- */
+const SERIES_COLORS = [0xf2a541, 0x7fd8e8, 0x5aa0c9, 0xe8735a, 0x8fd694, 0xc98fd6];
+
+function parseChart(catText, seriesText) {
+  const categories = catText.split(',').map(s => s.trim()).filter(Boolean);
+  if (categories.length === 0) throw new Error('Add at least one category.');
+
+  const lines = seriesText.split('\n').map(l => l.trim()).filter(Boolean);
+  if (lines.length === 0) throw new Error('Add at least one series.');
+
+  const series = lines.map(line => {
+    const colonIdx = line.indexOf(':');
+    if (colonIdx === -1) throw new Error(`Bad series line: "${line}" — use "name: v1, v2, …"`);
+    const name = line.slice(0, colonIdx).trim();
+    const values = line.slice(colonIdx + 1).split(',').map(s => parseFloat(s.trim()));
+    if (values.length !== categories.length || values.some(isNaN)) {
+      throw new Error(`"${name}" needs exactly ${categories.length} numeric value(s).`);
+    }
+    return { name, values };
+  });
+
+  return { categories, series };
+}
+
+function buildChart() {
+  showError('chart-error', '');
+  let data;
+  try {
+    data = parseChart(document.getElementById('chart-categories').value, document.getElementById('chart-series').value);
+  } catch (err) {
+    showError('chart-error', err.message);
+    return;
+  }
+
+  withLoading(() => {
+    const { categories, series } = data;
+    const nCat = categories.length, nSeries = series.length;
+    const maxVal = Math.max(...series.flatMap(s => s.values), 1);
+
+    const cellW = 1.0, cellD = 1.0, gap = 0.25;
+    const spanX = nCat * (cellW + gap);
+    const spanZ = nSeries * (cellD + gap);
+    const heightScale = 4 / maxVal;
+
+    const group = new THREE.Group();
+
+    for (let s = 0; s < nSeries; s++) {
+      const color = SERIES_COLORS[s % SERIES_COLORS.length];
+      for (let c = 0; c < nCat; c++) {
+        const val = series[s].values[c];
+        const h = Math.max(0.02, val * heightScale);
+        const geo = new THREE.BoxGeometry(cellW, h, cellD);
+        const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.05 });
+        const box = new THREE.Mesh(geo, mat);
+        box.position.set(
+          c * (cellW + gap) - spanX / 2 + cellW / 2,
+          h / 2,
+          s * (cellD + gap) - spanZ / 2 + cellD / 2
+        );
+        const edges = new THREE.LineSegments(
+          new THREE.EdgesGeometry(geo),
+          new THREE.LineBasicMaterial({ color: 0x0b2545 })
+        );
+        edges.position.copy(box.position);
+        group.add(box, edges);
+      }
+    }
+    setCurrentObject(group);
+  });
+}
+document.getElementById('chart-build').addEventListener('click', buildChart);
+
+/* ---------------------------------------------------------------------
+   TABS
+--------------------------------------------------------------------- */
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(`panel-${btn.dataset.tab}`).classList.add('active');
+  });
+});
+
+/* ---------------------------------------------------------------------
+   INITIAL SCENE
+--------------------------------------------------------------------- */
+buildShape();
+</script>
+</body>
+</html>

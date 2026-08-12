@@ -1,0 +1,15 @@
+{
+  "name": "photo-to-3d",
+  "version": "1.0.0",
+  "description": "2D-to-3D photo converter with Gemini-assisted outline detection",
+  "type": "module",
+  "main": "server.js",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "express": "^5.2.1"
+  }
+}
